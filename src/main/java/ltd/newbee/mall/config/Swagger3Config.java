@@ -11,6 +11,7 @@ package ltd.newbee.mall.config;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.parameters.Parameter;
+import org.springdoc.core.customizers.GlobalOpenApiCustomizer;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.models.GroupedOpenApi;
 import org.springframework.context.annotation.Bean;
@@ -44,7 +45,21 @@ public class Swagger3Config {
      * 为每个 operation 的入参追加 header 里的 token（登录认证，非必传）。
      */
     private OpenApiCustomizer globalTokenHeaderCustomiser() {
-        return openApi -> openApi.getPaths().values().stream()
+        return openApi -> addTokenHeaderToAllOperations(openApi);
+    }
+
+    /**
+     * 全局兜底：让"无分组默认文档"(/v3/api-docs)也带上 token 头，
+     * 与分组文档(/v3/api-docs/v1)保持一致（Global 作用于默认文档，Group 作用于分组文档，互不重复）。
+     */
+    @Bean
+    public GlobalOpenApiCustomizer defaultDocTokenHeader() {
+        return openApi -> addTokenHeaderToAllOperations(openApi);
+    }
+
+    /** 共享逻辑：遍历全部 operation 追加 token header */
+    private void addTokenHeaderToAllOperations(OpenAPI openApi) {
+        openApi.getPaths().values().stream()
                 .flatMap(pathItem -> pathItem.readOperations().stream())
                 .forEach(operation -> operation.addParametersItem(
                         new Parameter()
