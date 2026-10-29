@@ -12,8 +12,9 @@
 
 - 技术栈：Java 8、Spring Boot 2.7.5（Web + Validation）、MyBatis（XML 写 SQL）、MySQL、Springfox（Swagger3）
 - 登录态从 **Session 改为 Token**（32 位随机串，存 MySQL，48h 过期）
-- **无 Redis、无消息队列**（pom 已核实）——缓存、削峰、延迟任务全部留给后续改造，这正是本仓库存在的意义
-- 代码规模：120 个 Java 文件 / 约 7,613 行；13 张业务表
+- ~~无 Redis、无消息队列~~ **2026-10-24 起已引入 Redis**（仅 token 鉴权缓存，pom 已核实 starter-data-redis）；
+  商品缓存/削峰/延迟任务仍留给后续改造。MQ 依旧无——这正是本仓库存在的意义
+- 代码规模：121 个 Java 文件 / 约 7,731 行；13 张业务表
 
 ---
 
@@ -46,7 +47,7 @@
 | 全局异常处理器 | `controller/common/NewBeeMallExceptionHandler` | `config/NewBeeMallExceptionHandler`（搬家） | 位置变了 |
 | API 文档 | 无 | **Swagger3**（`config/Swagger3Config`） | 调试方式 |
 | Service 层 | 8 组 | **10 组**（新增 `NewBeeMallUserAddressService`、`AdminUserService`） | 业务层微增 |
-| 代码规模 | 88 文件 / ~7,600 行 | 120 文件 / ~7,613 行（行数几乎不变，多的是 DTO） | — |
+| 代码规模 | 88 文件 / ~7,600 行 | 121 文件 / ~7,731 行（行数几乎不变，多的是 DTO） | — |
 | Redis / MQ | 无 | **仍然无**（留给你改造） | 后续阶段 |
 
 **一句话总结**：V2 = V1 换掉"外壳"（接口形态 + 认证方式），**Service/DAO/Entity 业务内核基本原样保留**。你精读过的 `saveOrder` 等主链知识全部复用。
