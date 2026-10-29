@@ -8,7 +8,7 @@
  */
 package ltd.newbee.mall.api.admin;
 
-import io.swagger.annotations.Api;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import ltd.newbee.mall.api.admin.param.AdminLoginParam;
 import ltd.newbee.mall.api.admin.param.UpdateAdminNameParam;
 import ltd.newbee.mall.api.admin.param.UpdateAdminPasswordParam;
@@ -28,8 +28,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.annotation.Resource;
-import javax.validation.Valid;
+import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
 
 /**
  * @author 13
@@ -38,7 +38,7 @@ import javax.validation.Valid;
  * @link https://github.com/newbee-ltd
  */
 @RestController
-@Api(value = "v1", tags = "8-0.后台管理系统管理员模块接口")
+@Tag(name = "8-0.后台管理系统管理员模块接口")
 @RequestMapping("/manage-api/v1")
 public class NewBeeAdminManageUserAPI {
 
