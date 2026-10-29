@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -41,7 +41,7 @@ import static org.mockito.Mockito.verify;
  * Token 缓存链路测试（10.4 Redis 改造）
  *
  * 核心命题：缓存命中时"查库次数不增长"；缓存失效时"已死token不能靠缓存复活"。
- * 统计 DB 查询次数靠 @SpyBean + Mockito verify —— 不 print 日志、不靠猜。
+ * 统计 DB 查询次数靠 @MockitoSpyBean + Mockito verify —— 不 print 日志、不靠猜。
  */
 @SpringBootTest
 class TokenAuthCacheTest {
@@ -59,9 +59,9 @@ class TokenAuthCacheTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @SpyBean
+    @MockitoSpyBean
     private NewBeeMallUserTokenMapper tokenMapper;
-    @SpyBean
+    @MockitoSpyBean
     private MallUserMapper mallUserMapper;
 
     private Long userId;
@@ -73,12 +73,15 @@ class TokenAuthCacheTest {
 
     @BeforeEach
     void setUp() {
+        // 自愈式开局：清掉上次运行可能残留的 token 行，避免"首跑撞残留"
+        jdbcTemplate.update("delete from tb_newbee_mall_user_token where user_id = ?",
+                firstUnlockedUser().id);
         MapRow user = firstUnlockedUser();
         userId = user.id;
         loginName = user.loginName;
         storedPasswordMd5 = user.passwordMd5;
         // 每个测试用全新 token + 相对计数（关键段前 clearInvocations），
-        // 不依赖 Mockito 对 @SpyBean 的跨测试重置行为
+        // 不依赖 Mockito 对 @MockitoSpyBean 的跨测试重置行为
     }
 
     @AfterEach

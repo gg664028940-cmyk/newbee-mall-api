@@ -14,7 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -58,14 +58,14 @@ class NewBeeMallOrderServiceImplTest {
      * 只有测试3需要：把"订单项落库"伪装成失败（返回0），
      * 模拟真实世界里第4张表写不进去的场景，用于验证事务回滚。
      */
-    @SpyBean
+    @MockitoSpyBean
     private NewBeeMallOrderItemMapper orderItemMapper;
 
     /**
      * 测试4b使用：把"批量扣库存"伪装成部分成功（2件商品只扣了1件，返回1），
      * 模拟并发世界里另一笔订单在你涉及第二件商品前抢先扣走的形态。
      */
-    @SpyBean
+    @MockitoSpyBean
     private NewBeeMallGoodsMapper goodsMapper;
 
     private Long userId;
