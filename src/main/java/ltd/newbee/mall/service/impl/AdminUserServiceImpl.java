@@ -8,6 +8,7 @@
  */
 package ltd.newbee.mall.service.impl;
 
+import ltd.newbee.mall.cache.AdminUserTokenCache;
 import ltd.newbee.mall.common.ServiceResultEnum;
 import ltd.newbee.mall.dao.AdminUserMapper;
 import ltd.newbee.mall.dao.NewBeeAdminUserTokenMapper;
@@ -31,6 +32,9 @@ public class AdminUserServiceImpl implements AdminUserService {
     @Resource
     private NewBeeAdminUserTokenMapper newBeeAdminUserTokenMapper;
 
+    @Resource
+    private AdminUserTokenCache adminUserTokenCache;
+
     @Override
     public String login(String userName, String password) {
         AdminUser loginAdminUser = adminUserMapper.login(userName, password);
@@ -38,6 +42,10 @@ public class AdminUserServiceImpl implements AdminUserService {
             //登录后即执行修改token的操作
             String token = getNewToken(System.currentTimeMillis() + "", loginAdminUser.getAdminUserId());
             AdminUserToken adminUserToken = newBeeAdminUserTokenMapper.selectByPrimaryKey(loginAdminUser.getAdminUserId());
+            // 换发新token前，先把旧token从缓存踢掉（旧token在DB已作废，缓存不能留活口）
+            if (adminUserToken != null) {
+                adminUserTokenCache.evict(adminUserToken.getToken());
+            }
             //当前时间
             Date now = new Date();
             //过期时间
@@ -96,7 +104,12 @@ public class AdminUserServiceImpl implements AdminUserService {
             if (originalPassword.equals(adminUser.getLoginPassword())) {
                 //设置新密码并修改
                 adminUser.setLoginPassword(newPassword);
+                //改密会作废所有登录态：先取旧token值（删行后查不到了），DB删行成功后同步踢缓存
+                AdminUserToken staleToken = newBeeAdminUserTokenMapper.selectByPrimaryKey(loginUserId);
                 if (adminUserMapper.updateByPrimaryKeySelective(adminUser) > 0 && newBeeAdminUserTokenMapper.deleteByPrimaryKey(loginUserId) > 0) {
+                    if (staleToken != null) {
+                        adminUserTokenCache.evict(staleToken.getToken());
+                    }
                     //修改成功且清空当前token则返回true
                     return true;
                 }
@@ -123,6 +136,11 @@ public class AdminUserServiceImpl implements AdminUserService {
 
     @Override
     public Boolean logout(Long adminUserId) {
+        // 删DB行之前先把token从缓存踢掉：不踢的话"已登出token靠缓存复活"
+        AdminUserToken adminUserToken = newBeeAdminUserTokenMapper.selectByPrimaryKey(adminUserId);
+        if (adminUserToken != null) {
+            adminUserTokenCache.evict(adminUserToken.getToken());
+        }
         return newBeeAdminUserTokenMapper.deleteByPrimaryKey(adminUserId) > 0;
     }
 }

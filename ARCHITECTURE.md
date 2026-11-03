@@ -159,7 +159,13 @@ tb_newbee_mall_order_item       订单项快照
 
 配套测试：`src/test/java/ltd/newbee/mall/cache/TokenAuthCacheTest.java`（4 个：缓存命中免查库 / 登出踢缓存 / 重登杀旧token / 缓存路径保留封号校验，@SpyBean 数查库次数实证）。
 
-后台管理端同理：`@TokenToAdminUser` + `tb_newbee_mall_admin_user_token`（登录入口 `POST /manage-api/v1/adminUser/login`）。
+后台管理端同理（**10.4 admin 刀已完成**）：`@TokenToAdminUser` + `tb_newbee_mall_admin_user_token`
++ `cache/AdminUserTokenCache`（key=admin:token:xxx）。与前台三处结构差异：
+① 缓存对象是 AdminUserToken 记录本身（解析器只查一张表，前台是 MallUser 用户快照、查两张）；
+② 失效点多一个：`updatePassword` 改密即作废登录态（DB删行+缓存踢除），前台无此机制；
+③ 无 locked 校验（表有 locked 列但解析器不查），错误码为 ADMIN_NOT_LOGIN_ERROR / ADMIN_TOKEN_EXPIRE_ERROR。
+配套测试：`src/test/java/ltd/newbee/mall/cache/AdminTokenAuthCacheTest.java`（4 个，含改密失效）。
+登录入口 `POST /manage-api/v1/adminUser/login`。
 
 **② 拦截器去哪了**：V1 的 3 个拦截器中，`AdminLoginInterceptor`、`NewBeeMallLoginInterceptor` 的职责被"参数解析器"取代；`CartNumberInterceptor`（购物车角标）在服务端**整体消失**，由 Vue 前端在布局层调购物车 API 自行计算。
 
@@ -220,9 +226,10 @@ tb_newbee_mall_order_item       订单项快照
 3. **订单/库存重构**：~~解决 §8 指出的"扣库存无锁"问题~~ **已完成（2026-10-23）**：
    核实 SQL 条件更新早已存在，真正漏洞是 Java 层 `< 1` 的部分成功放行，已改 `size()` 总量校验
    并配 6 个集成测试（含 SpyBean 模拟部分扣库与两线程竞态）。下一刀：`recoverStockNum` 同源病灶（§8）
-4. **Redis 改造**：~~token 缓存~~ **第一刀已完成（2026-10-24）**：MallUserTokenCache 组件
-   + Resolver 缓存先行 + login/logout 显式失效，稳态 0 查库（详见 §7① 与 TokenAuthCacheTest）。
-   待做：首页/商品详情缓存、分布式锁（第二层防超卖）；admin 端同款缓存留作练手
+4. **Redis 改造**：~~token 缓存~~ **前台+管理端双刀已完成（2026-10-24 前台 / 11-03 管理端）**：
+   MallUserTokenCache + AdminUserTokenCache 组件、两个解析器缓存先行、login/logout/updatePassword 显式失效，
+   稳态 0 查库（详见 §7① 与 TokenAuthCacheTest / AdminTokenAuthCacheTest，共 8 个鉴权测试）。
+   待做：首页/商品详情缓存、分布式锁（第二层，抑制 DB 压力而非防超卖——总量校验已堵超卖）
 5. **MQ 改造**：延迟消息做订单超时关闭（替代轮询）、削峰、消费幂等（第三层）
 6. **Agent 模块（最后）**：把有测试覆盖的 Service 方法注册为工具（Spring AI Function Calling / LangChain4j），复用 Redis 做会话记忆、MQ 做长任务；安全规则参考 LunaCode 的 permission 设计
 

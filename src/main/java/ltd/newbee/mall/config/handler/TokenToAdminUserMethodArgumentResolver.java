@@ -8,6 +8,7 @@
  */
 package ltd.newbee.mall.config.handler;
 
+import ltd.newbee.mall.cache.AdminUserTokenCache;
 import ltd.newbee.mall.common.Constants;
 import ltd.newbee.mall.common.NewBeeMallException;
 import ltd.newbee.mall.common.ServiceResultEnum;
@@ -27,6 +28,8 @@ public class TokenToAdminUserMethodArgumentResolver implements HandlerMethodArgu
 
     @Autowired
     private NewBeeAdminUserTokenMapper newBeeAdminUserTokenMapper;
+    @Autowired
+    private AdminUserTokenCache adminUserTokenCache;
 
     public TokenToAdminUserMethodArgumentResolver() {
     }
@@ -42,12 +45,23 @@ public class TokenToAdminUserMethodArgumentResolver implements HandlerMethodArgu
         if (parameter.getParameterAnnotation(TokenToAdminUser.class) instanceof TokenToAdminUser) {
             String token = webRequest.getHeader("token");
             if (null != token && !"".equals(token) && token.length() == Constants.TOKEN_LENGTH) {
+                // ① 缓存先行：命中则免查库；缓存路径同样保留过期校验（防御性双保险）
+                AdminUserToken cached = adminUserTokenCache.get(token);
+                if (cached != null) {
+                    if (cached.getExpireTime().getTime() <= System.currentTimeMillis()) {
+                        NewBeeMallException.fail(ServiceResultEnum.ADMIN_TOKEN_EXPIRE_ERROR.getResult());
+                    }
+                    return cached;
+                }
+                // ② DB 兜底（原逻辑，仍只查 token 表一次）
                 AdminUserToken adminUserToken = newBeeAdminUserTokenMapper.selectByToken(token);
                 if (adminUserToken == null) {
                     NewBeeMallException.fail(ServiceResultEnum.ADMIN_NOT_LOGIN_ERROR.getResult());
                 } else if (adminUserToken.getExpireTime().getTime() <= System.currentTimeMillis()) {
                     NewBeeMallException.fail(ServiceResultEnum.ADMIN_TOKEN_EXPIRE_ERROR.getResult());
                 }
+                // ③ 回填缓存：TTL=min(token剩余有效期, 10分钟)
+                adminUserTokenCache.put(token, adminUserToken);
                 return adminUserToken;
             } else {
                 NewBeeMallException.fail(ServiceResultEnum.ADMIN_NOT_LOGIN_ERROR.getResult());
