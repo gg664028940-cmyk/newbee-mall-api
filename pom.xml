@@ -88,6 +88,22 @@ Copyright (c) 2019-2021 十三 all rights reserved.
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+            <!-- JDK 23+ 默认关闭隐式注解处理（JDK-8306819）：Lombok 必须显式声明 processor path，
+                 否则 mvn 命令行编译报「找不到符号 getXxx()」而 IDE 正常（IDE 自带 Lombok 插件）——
+                 典型的「IDE 能跑、CI 挂」陷阱（2026-11-05 收口时踩到并修复） -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
 </project>

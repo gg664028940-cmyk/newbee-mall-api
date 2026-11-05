@@ -13,7 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -55,7 +55,7 @@ class AdminTokenAuthCacheTest {
     @Autowired
     private StringRedisTemplate redisTemplate;
 
-    @SpyBean
+    @MockitoSpyBean
     private NewBeeAdminUserTokenMapper tokenMapper;
 
     private Long adminUserId;

@@ -42,10 +42,8 @@ public class AdminUserServiceImpl implements AdminUserService {
             //登录后即执行修改token的操作
             String token = getNewToken(System.currentTimeMillis() + "", loginAdminUser.getAdminUserId());
             AdminUserToken adminUserToken = newBeeAdminUserTokenMapper.selectByPrimaryKey(loginAdminUser.getAdminUserId());
-            // 换发新token前，先把旧token从缓存踢掉（旧token在DB已作废，缓存不能留活口）
-            if (adminUserToken != null) {
-                adminUserTokenCache.evict(adminUserToken.getToken());
-            }
+            // 先记下旧token——下面的 setToken(token) 会覆盖实体字段，过这村就没这店了
+            String oldToken = (adminUserToken == null) ? null : adminUserToken.getToken();
             //当前时间
             Date now = new Date();
             //过期时间
@@ -67,6 +65,11 @@ public class AdminUserServiceImpl implements AdminUserService {
                 adminUserToken.setExpireTime(expireTime);
                 //更新
                 if (newBeeAdminUserTokenMapper.updateByPrimaryKeySelective(adminUserToken) > 0) {
+                    // B 顺序收口：DB 换发成功后再踢旧 token（先断源头再清缓存）。
+                    // 旧 token 若还躺在缓存里，最多再活一个 ε 窗口（吊销延迟），不会经回填复活
+                    if (oldToken != null) {
+                        adminUserTokenCache.evict(oldToken);
+                    }
                     //修改成功后返回
                     return token;
                 }
@@ -136,11 +139,15 @@ public class AdminUserServiceImpl implements AdminUserService {
 
     @Override
     public Boolean logout(Long adminUserId) {
-        // 删DB行之前先把token从缓存踢掉：不踢的话"已登出token靠缓存复活"
+        // 先取旧token（删行后就查不到了）
         AdminUserToken adminUserToken = newBeeAdminUserTokenMapper.selectByPrimaryKey(adminUserId);
-        if (adminUserToken != null) {
+        // B 顺序：先删 DB 行（断源头），成功后再踢缓存（清加速器）。
+        // 已知残余（收口时论证过，接受）：ε 窗口内缓存命中放行 = 吊销延迟亚毫秒级；
+        // in-flight 迟到回填由 evict 内的 1s 双删与 TTL=min(剩余,10min) 兜底
+        boolean deleted = newBeeAdminUserTokenMapper.deleteByPrimaryKey(adminUserId) > 0;
+        if (deleted && adminUserToken != null) {
             adminUserTokenCache.evict(adminUserToken.getToken());
         }
-        return newBeeAdminUserTokenMapper.deleteByPrimaryKey(adminUserId) > 0;
+        return deleted;
     }
 }

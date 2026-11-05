@@ -2,7 +2,7 @@
 
 > **这份文档的用途**：让 AI（或新人）在不通读源码的情况下，几分钟内建立对整个项目（V2 前后端分离版后端）的准确认知。
 > AI 新会话时只需读本文件 + 按需查阅"关键文件索引"，即可高质量回答问题、改代码。
-> 最后更新：2026-10-16（基于中期深入版本源码实测生成；对照《初始学习版本 ARCHITECTURE.md》撰写，所有差异均已核对到具体文件）
+> 最后更新：2026-11-05（admin token 缓存收口：失效统一 B 顺序 + evict 双删/告警；技术栈行按 Boot 3.5 迁移纠偏。初版 2026-10-16 基于源码实测生成，对照《初始学习版本 ARCHITECTURE.md》）
 
 ---
 
@@ -10,7 +10,7 @@
 
 **newbee-mall-api（V2）**：newbee-mall 的**前后端分离版后端**，纯 REST API 服务（无任何页面渲染），对外提供两组 JSON 接口——前台商城 `/api/v1/**`、后台管理 `/manage-api/v1/**`，分别服务于本目录下的两个 Vue3 前端（`newbee-mall-vue3-app-main` 用户端、`vue3-admin-main` 管理端）。
 
-- 技术栈：Java 8、Spring Boot 2.7.5（Web + Validation）、MyBatis（XML 写 SQL）、MySQL、Springfox（Swagger3）
+- 技术栈：Java 17、Spring Boot 3.5.16（Web + Validation，jakarta.* 命名空间）、MyBatis（XML 写 SQL）、MySQL、Redis（starter-data-redis + StringRedisTemplate）、springdoc-openapi（Swagger3）
 - 登录态从 **Session 改为 Token**（32 位随机串，存 MySQL，48h 过期）
 - ~~无 Redis、无消息队列~~ **2026-10-24 起已引入 Redis**（仅 token 鉴权缓存，pom 已核实 starter-data-redis）；
   商品缓存/削峰/延迟任务仍留给后续改造。MQ 依旧无——这正是本仓库存在的意义
@@ -20,7 +20,9 @@
 
 ## 2. 本地运行清单（macOS）
 
-1. **JDK**：JDK 8 或 11（`pom.xml` 按 Java 1.8 编译，与 V1 相同，勿用 17+ 启动）。
+1. **JDK**：**17+**（pom 按 Java 17 编译；「JDK 8/11、勿用 17+」是 V1 旧要求）。本机跑 mvn 推荐用 temurin-21；
+   JDK 23+ 默认关隐式注解处理，pom 已为 Lombok 显式声明 annotationProcessorPaths（11-05，
+   修复「IDE 能编译、命令行 mvn 报找不到符号 getXxx()」的环境陷阱）。
 2. **MySQL**：执行 `src/main/resources/newbee_mall_db_v2_schema.sql`。**注意：SQL 里没有 CREATE DATABASE**，需先手动 `CREATE DATABASE newbee_mall_db_v2;` 再导入（库名与 V1 的 `newbee_mall_db` 不同，两者可共存）。
 3. **配置** `src/main/resources/application.properties`：端口 **28019**（V1 是 28089），账号 `root`/`123456`，HikariCP 连接池已显式配置。
 4. **上传目录**：`common/Constants.java` 的 `FILE_UPLOAD_DIC` 已适配为 `/Users/Zhuanz/upload-v2/`（仍需 `mkdir -p`）。该目录映射为 `/upload/**` 和 `/goods-img/**`；`resources/upload.zip` 内是商品图片素材。
@@ -157,14 +159,17 @@ tb_newbee_mall_order_item       订单项快照
   → 过期/不存在抛 NewBeeMallException（TOKEN_EXPIRE_ERROR / USER_NULL_ERROR）
 ```
 
-配套测试：`src/test/java/ltd/newbee/mall/cache/TokenAuthCacheTest.java`（4 个：缓存命中免查库 / 登出踢缓存 / 重登杀旧token / 缓存路径保留封号校验，@SpyBean 数查库次数实证）。
+配套测试：`src/test/java/ltd/newbee/mall/cache/TokenAuthCacheTest.java`（4 个：缓存命中免查库 / 登出踢缓存 / 重登杀旧token / 缓存路径保留封号校验，@MockitoSpyBean 数查库次数实证）。
 
 后台管理端同理（**10.4 admin 刀已完成**）：`@TokenToAdminUser` + `tb_newbee_mall_admin_user_token`
 + `cache/AdminUserTokenCache`（key=admin:token:xxx）。与前台三处结构差异：
 ① 缓存对象是 AdminUserToken 记录本身（解析器只查一张表，前台是 MallUser 用户快照、查两张）；
 ② 失效点多一个：`updatePassword` 改密即作废登录态（DB删行+缓存踢除），前台无此机制；
-③ 无 locked 校验（表有 locked 列但解析器不查），错误码为 ADMIN_NOT_LOGIN_ERROR / ADMIN_TOKEN_EXPIRE_ERROR。
-配套测试：`src/test/java/ltd/newbee/mall/cache/AdminTokenAuthCacheTest.java`（4 个，含改密失效）。
+③ 无 locked 校验（表有 locked 列但解析器不查），错误码为 ADMIN_NOT_LOGIN_ERROR / ADMIN_TOKEN_EXPIRE_ERROR；
+④ 11-05 收口：三处失效（login 换发 / logout / updatePassword）统一 **B 顺序**——先动 DB 断源头、成功后再 evict 清缓存；
+  evict 内置 1s 延迟双删 + 失败 EVICT_FAILED 告警日志（Redis 不进成败判定圈）。
+  已知接受的残余：ε 窗口内缓存命中放行（=吊销延迟，亚毫秒级）；in-flight 迟到回填由双删 + TTL 兜底。
+配套测试：`src/test/java/ltd/newbee/mall/cache/AdminTokenAuthCacheTest.java`（4 个，含改密失效；@MockitoSpyBean 数查库次数）。
 登录入口 `POST /manage-api/v1/adminUser/login`。
 
 **② 拦截器去哪了**：V1 的 3 个拦截器中，`AdminLoginInterceptor`、`NewBeeMallLoginInterceptor` 的职责被"参数解析器"取代；`CartNumberInterceptor`（购物车角标）在服务端**整体消失**，由 Vue 前端在布局层调购物车 API 自行计算。
@@ -226,9 +231,12 @@ tb_newbee_mall_order_item       订单项快照
 3. **订单/库存重构**：~~解决 §8 指出的"扣库存无锁"问题~~ **已完成（2026-10-23）**：
    核实 SQL 条件更新早已存在，真正漏洞是 Java 层 `< 1` 的部分成功放行，已改 `size()` 总量校验
    并配 6 个集成测试（含 SpyBean 模拟部分扣库与两线程竞态）。下一刀：`recoverStockNum` 同源病灶（§8）
-4. **Redis 改造**：~~token 缓存~~ **前台+管理端双刀已完成（2026-10-24 前台 / 11-03 管理端）**：
+4. **Redis 改造**：~~token 缓存~~ **前台+管理端双刀已完成（2026-10-24 前台 / 11-03 管理端，11-05 admin 收口）**：
    MallUserTokenCache + AdminUserTokenCache 组件、两个解析器缓存先行、login/logout/updatePassword 显式失效，
    稳态 0 查库（详见 §7① 与 TokenAuthCacheTest / AdminTokenAuthCacheTest，共 8 个鉴权测试）。
+   admin 侧收口内容：失效统一 B 顺序 + evict 双删/告警（§7①④）。
+   遗留病灶（**尚未修**，下一刀候选，admin 收口时判定）：前台 login/logout 仍是 A 顺序（evict 先行，ε 窗口内 DB 放行
+   会联动回填、复活到 TTL）；`updateUserInfo` 改昵称/签名不踢缓存（MallUser 快照最长脏 min(剩余,10分钟)）。
    待做：首页/商品详情缓存、分布式锁（第二层，抑制 DB 压力而非防超卖——总量校验已堵超卖）
 5. **MQ 改造**：延迟消息做订单超时关闭（替代轮询）、削峰、消费幂等（第三层）
 6. **Agent 模块（最后）**：把有测试覆盖的 Service 方法注册为工具（Spring AI Function Calling / LangChain4j），复用 Redis 做会话记忆、MQ 做长任务；安全规则参考 LunaCode 的 permission 设计
