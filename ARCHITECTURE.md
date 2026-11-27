@@ -25,7 +25,7 @@
    修复「IDE 能编译、命令行 mvn 报找不到符号 getXxx()」的环境陷阱）。
 2. **MySQL**：执行 `src/main/resources/newbee_mall_db_v2_schema.sql`。**注意：SQL 里没有 CREATE DATABASE**，需先手动 `CREATE DATABASE newbee_mall_db_v2;` 再导入（库名与 V1 的 `newbee_mall_db` 不同，两者可共存）。
 3. **配置** `src/main/resources/application.properties`：端口 **28019**（V1 是 28089），账号 `root`/`123456`，HikariCP 连接池已显式配置。
-4. **上传目录**：`common/Constants.java` 的 `FILE_UPLOAD_DIC` 已适配为 `/Users/Zhuanz/upload-v2/`（仍需 `mkdir -p`）。该目录映射为 `/upload/**` 和 `/goods-img/**`；`resources/upload.zip` 内是商品图片素材。
+4. **上传目录**：`common/Constants.java` 的 `FILE_UPLOAD_DIC` 按本机环境修改（仓库默认 `/opt/newbee/upload/`，仍需 `mkdir -p`）。该目录映射为 `/upload/**` 和 `/goods-img/**`；`resources/upload.zip` 内是商品图片素材。
 5. **验证**：启动后打开 Swagger 文档 `http://localhost:28019/swagger-ui/index.html`，能列出两组 API 即成功。
 6. **前端联调**：同级目录 `newbee-mall-vue3-app-main` / `vue3-admin-main` 各自 `npm install && npm run dev`，注意确认前端代码里的接口基地址指向 `localhost:28019`。后端 CORS 已全放开（`addCorsMappings` 允许任意 origin + credentials），无需额外处理跨域。
 7. 管理端默认账号仍是 `admin` / `123456`（MD5 存于 `tb_newbee_mall_admin_user`）。
